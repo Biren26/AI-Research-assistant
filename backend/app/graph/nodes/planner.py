@@ -1,4 +1,4 @@
-from langchain_openai import ChatOpenAI
+from langchain_google_genai import ChatGoogleGenerativeAI
 
 from app.core.config import settings
 from app.schemas.research import ResearchPlan
@@ -7,9 +7,9 @@ from app.graph.prompts.planner import PLANNER_SYSTEM_PROMPT
 
 
 # Initialize the OpenAI model
-llm = ChatOpenAI(
-    model=settings.OPENAI_MODEL,
-    api_key=settings.OPENAI_API_KEY,
+llm = ChatGoogleGenerativeAI(
+    model=settings.GEMINI_MODEL,
+    api_key=settings.GEMINI_API_KEY,
     max_retries=2,
 )
 

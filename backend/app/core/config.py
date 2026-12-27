@@ -8,8 +8,8 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str
 
-    OPENAI_API_KEY: str
-    OPENAI_MODEL: str
+    GEMINI_API_KEY: str
+    GEMINI_MODEL: str
 
     TAVILY_API_KEY: str
 
