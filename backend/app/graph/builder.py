@@ -7,7 +7,7 @@ from app.graph.nodes.synthesizer import synthesizer_node
 from app.graph.nodes.report_generator import report_generator_node
 
 
-def build_research_graph():
+def build_research_graph(checkpointer=None):
 
     # Create the graph
     graph = StateGraph(ResearchState)
@@ -26,7 +26,7 @@ def build_research_graph():
     graph.add_edge("report_generator", END)
 
     # Compile the graph
-    return graph.compile()
+    return graph.compile(checkpointer=checkpointer)
 
 
 # Create the compiled graph

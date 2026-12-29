@@ -15,6 +15,14 @@ class Settings(BaseSettings):
 
     DEBUG: bool = False
 
+    # Authentication
+    JWT_SECRET: str
+    JWT_EXPIRE_MINUTES: int = 60 * 24 * 7
+    COOKIE_SECURE: bool = False
+
+    # Comma-separated list of allowed browser origins.
+    CORS_ORIGINS: str = "http://localhost:3000"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

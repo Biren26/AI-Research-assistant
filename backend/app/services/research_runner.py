@@ -2,9 +2,13 @@
 import logging
 from uuid import UUID
 
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+
 from app.database.session import AsyncSessionLocal
+from app.database.checkpointer import get_checkpoint_db_uri
 from app.models.research import Research
-from app.graph.builder import research_graph
+from app.graph.builder import build_research_graph
+from app.graph.state import ResearchState
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +20,11 @@ STAGE_PROGRESS = {
 }
 
 
-async def run_research(research_id: UUID) -> None:
+async def run_research(
+    research_id: UUID,
+    resume: bool = False,
+) -> None:
+
     async with AsyncSessionLocal() as db:
         research = await db.get(Research, research_id)
 
@@ -26,11 +34,15 @@ async def run_research(research_id: UUID) -> None:
 
         try:
             research.status = "processing"
-            research.current_stage = "starting"
-            research.progress = 0
+            research.current_stage = "resuming" if resume else "starting"
+            research.error_message = None
+
+            if not resume:
+                research.progress = 0
+
             await db.commit()
 
-            initial_state = {
+            initial_state: ResearchState = {  # type: ignore[typeddict-item]
                 "question": research.question,
                 "research_plan": None,
                 "research_results": None,
@@ -40,24 +52,61 @@ async def run_research(research_id: UUID) -> None:
                 "report_markdown": None,
             }
 
-            # Collect updates from individual LangGraph nodes.
-            final_state = {}
+            config = {
+                "configurable": {
+                    "thread_id": str(research_id)
+                }
+            }
 
-            async for updates in research_graph.astream(
-                initial_state,
-                stream_mode="updates",
-            ):
-                for node_name, node_update in updates.items():
-                    final_state.update(node_update)
+            db_uri = get_checkpoint_db_uri()
 
-                    if node_name in STAGE_PROGRESS:
-                        stage, progress = STAGE_PROGRESS[node_name]
+            async with AsyncPostgresSaver.from_conn_string(
+                db_uri
+            ) as checkpointer:
 
-                        research.current_stage = stage
-                        research.progress = progress
-                        await db.commit()
+                graph = build_research_graph(
+                    checkpointer=checkpointer
+                )
 
-            # Save the final workflow results.
+                # New execution uses initial_state.
+                # Retry resumes from the existing checkpoint.
+                graph_input: ResearchState | None = (
+                    None if resume else initial_state
+                )
+
+                async for updates in graph.astream(
+                    graph_input,
+                    config=config,
+                    stream_mode="updates",
+                ):
+                    for node_name in updates:
+                        node_output = updates[node_name] or {}
+
+                        # Persist intermediate results so the UI can show them
+                        # while the workflow is still running.
+                        if node_output.get("research_plan") is not None:
+                            research.research_plan = node_output["research_plan"]
+
+                        if node_output.get("sources") is not None:
+                            research.sources = node_output["sources"]
+
+                        if node_name in STAGE_PROGRESS:
+                            stage, progress = STAGE_PROGRESS[node_name]
+
+                            research.current_stage = stage
+                            research.progress = progress
+                            await db.commit()
+
+                # Retrieve the complete final graph state.
+                snapshot = await graph.aget_state(config)
+
+                if not snapshot.values:
+                    raise RuntimeError(
+                        "No saved graph state was found."
+                    )
+
+                final_state = snapshot.values
+
             research.research_plan = final_state["research_plan"]
             research.sources = final_state["sources"]
             research.research_synthesis = final_state["research_synthesis"]

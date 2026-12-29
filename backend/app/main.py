@@ -2,11 +2,13 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Depends, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.database.session import engine, get_db
+from app.api.routes.auth import router as auth_router
 from app.api.routes.research import router as research_router
 
 
@@ -21,8 +23,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Cookies require explicit origins; wildcard is not allowed with credentials.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 
 # Register API routes
+app.include_router(auth_router, prefix="/api/v1")
 app.include_router(research_router, prefix="/api/v1")
 
 

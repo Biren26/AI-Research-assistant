@@ -17,7 +17,7 @@ engine = create_async_engine(
 
 
 # Creates asynchronous database sessions
-AsyncSessionLocal = async_sessionmaker(
+AsyncSessionLocal: async_sessionmaker[AsyncSession] = async_sessionmaker(
     bind=engine,
     class_=AsyncSession,
     expire_on_commit=False,
